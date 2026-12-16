@@ -8,14 +8,27 @@
 
 // geode
 #include <Geode/loader/Mod.hpp>
-#include <Geode/loader/Dispatch.hpp>
+#include <Geode/loader/EventExport.hpp>
 #include <Geode/utils/StringMap.hpp>
 
 #ifdef MY_MOD_ID
+#undef SERVER_API_EVENT_EXPORT_NORES
 #undef MY_MOD_ID
 #endif
 
 #define MY_MOD_ID "km7dev.server_api"
+
+// ServerAPI's API historically used the no-result event export variant.
+// Geode 6 moved event exports to EventExport.hpp and now exposes the lower-level
+// call/define helpers. Keep the old fallback-to-default behavior with those helpers.
+#ifdef GEODE_DEFINE_EVENT_EXPORTS
+#define SERVER_API_EVENT_EXPORT_NORES(ret, name, params, args) \
+    GEODE_EVENT_EXPORT_DEFINE(ret, name, params, args, GEODE_EVENT_EXPORT_ID_FOR(#name, #args))
+#else
+#define SERVER_API_EVENT_EXPORT_NORES(ret, name, params, args) \
+    GEODE_EVENT_EXPORT_CALL(ret, name, params, args, GEODE_EVENT_EXPORT_ID_FOR(#name, #args))
+#endif
+
 
 struct ServerUpdatingEvent : ::geode::Event<ServerUpdatingEvent, bool(const ::geode::Mod*, const ::std::string&)> {
   using Event::Event;
@@ -37,23 +50,23 @@ struct Server {
 
 /// @brief Gets copy of the server currently in use by ServerAPI
 /// @return Server struct representing server currently in use by ServerAPI
-inline Server getCurrentServer() GEODE_EVENT_EXPORT_NORES(&getCurrentServer, ());
+SERVER_API_EVENT_EXPORT_NORES(Server, getCurrentServer, (), ());
 
 /// @brief Gets copy of server information from its ID
 /// @return Server struct representing the server with the specified ID
-inline Server getServerById(int id) GEODE_EVENT_EXPORT_NORES(&getServerById, (id));
+SERVER_API_EVENT_EXPORT_NORES(Server, getServerById, (int id), (id));
 
 /// @brief Registers a server for ServerAPI to use
 /// @param url The server's URL (e.g. https://www.boomlings.com/)
 /// @param priority Its priority with respect to other servers competing for GD to connect to
 /// @return Server struct representing the newly registered server
-inline Server registerServer(::std::string url, int priority = 0, ::geode::Mod* sender = ::geode::Mod::get()) GEODE_EVENT_EXPORT_NORES(&registerServer, (::std::move(url), priority, sender));
+SERVER_API_EVENT_EXPORT_NORES(Server, registerServer, (::std::string url, int priority = 0, ::geode::Mod* sender = ::geode::Mod::get()), (::std::move(url), priority, sender));
 
 /// @brief Updates an existing server
 /// @param id Handle to an already existing server
 /// @param url The new url for the server to use
 /// @param priority The new priority for ServerAPI
-inline void updateServer(int id, ::std::string url, int priority, ::geode::Mod* sender = ::geode::Mod::get()) GEODE_EVENT_EXPORT_NORES(&updateServer, (id, ::std::move(url), priority, sender));
+SERVER_API_EVENT_EXPORT_NORES(void, updateServer, (int id, ::std::string url, int priority, ::geode::Mod* sender = ::geode::Mod::get()), (id, ::std::move(url), priority, sender));
 
 /// @brief Updates an existing server
 /// @param server The information to update the server with, the ID being a handle to the already existing server
@@ -77,19 +90,20 @@ inline void updateServer(int id, int priority, ::geode::Mod* sender = ::geode::M
 
 /// @brief Removes a server from the registry
 /// @param id Handle to the server to remove
-inline void removeServer(int id, ::geode::Mod* sender = ::geode::Mod::get()) GEODE_EVENT_EXPORT_NORES(&removeServer, (id, sender));
+SERVER_API_EVENT_EXPORT_NORES(void, removeServer, (int id, ::geode::Mod* sender = ::geode::Mod::get()), (id, sender));
 
 /// @brief Gets the base (https) URL for built-in servers
 /// @return Base (https) URL for built-in servers (boomlings.com on vanilla GD)
-inline ::std::string getBaseUrl() GEODE_EVENT_EXPORT_NORES(&getBaseUrl, ());
+SERVER_API_EVENT_EXPORT_NORES(::std::string, getBaseUrl, (), ());
 
 /// @brief Gets the secondary (http) URL for built-in servers
 /// @return Secondary (http) URL for built-in servers (boomlings.com on vanilla GD)
-inline ::std::string getSecondaryUrl() GEODE_EVENT_EXPORT_NORES(&getSecondaryUrl, ());
+SERVER_API_EVENT_EXPORT_NORES(::std::string, getSecondaryUrl, (), ());
 
 /// @brief Gets a copy the entire registry of servers
 /// @return Map of int (ID) and pair of string (URL) and int (Priority)
-inline ::std::map<int, ::std::pair<::std::string, int>> getRegisteredServers() GEODE_EVENT_EXPORT_NORES(&getRegisteredServers, ());
+using RegisteredServersMap = ::std::map<int, ::std::pair<::std::string, int>>;
+SERVER_API_EVENT_EXPORT_NORES(RegisteredServersMap, getRegisteredServers, (), ());
 } // namespace ServerAPIEvents
 
 namespace ServerAPITrust {
@@ -106,7 +120,7 @@ enum class TrustLevel {
 
 /// @brief Gets a map of mod IDs to their TrustLevel representing how trusted they are
 /// @return Map of mod IDs to their TrustLevel representing how trusted they are
-inline ::geode::utils::StringMap<TrustLevel> getTrustedMods() GEODE_EVENT_EXPORT_NORES(&getTrustedMods, ());
+SERVER_API_EVENT_EXPORT_NORES(::geode::utils::StringMap<TrustLevel>, getTrustedMods, (), ());
 
 /// @brief Gets the TrustLevel associated with a mod using its ID
 /// @param modID Mod's ID from its mod.json

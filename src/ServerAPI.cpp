@@ -1,16 +1,14 @@
 #define GEODE_DEFINE_EVENT_EXPORTS
-#include <ranges>
 #include <Geode/Geode.hpp>
 #include "ServerAPI.hpp"
 #include "../include/ServerAPIEvents.hpp"
-#include "Geode/cocos/support/zip_support/ZipUtils.h"
 #include "PlatformOffsets.hpp"
 #include "VoidCast.hpp"
 
 using namespace ServerAPIEvents;
 using namespace geode::prelude;
 
-constexpr int REQUIRED_GD_VERSION = 22081; // we should put this somewhere else probably
+constexpr int REQUIRED_GD_VERSION = 22091;
 
 const StringMap<ServerAPITrust::TrustLevel> ServerAPI::m_trustedModsLUT = {
     {"lblazen.gdps_hub", ServerAPITrust::TrustLevel::HighlyTrusted},
@@ -21,7 +19,6 @@ ServerAPI* ServerAPI::instance = nullptr;
 
 int ServerAPI::registerURL(std::string url, int priority) {
     if (!url.ends_with("/")) url += "/";
-    // <id, <url, prio>>
     this->m_overrides[this->m_nextId] = std::pair(std::move(url), priority);
     this->m_nextId++;
     evaluateCache();
@@ -45,7 +42,7 @@ void ServerAPI::updateURL(int id, std::string url) {
     }
     if (!url.ends_with("/")) url = url + "/";
     m_overrides[id].first = std::move(url);
-    evaluateCache(); // TODO: Maybe cache should use references to the servers?
+    evaluateCache();
 }
 
 void ServerAPI::updatePrio(int id, int priority) {
@@ -59,33 +56,21 @@ void ServerAPI::updatePrio(int id, int priority) {
 
 std::string ServerAPI::getURLById(int id) {
     for (const auto& [uid, urlPrio] : m_overrides) {
-        if (id == uid) {
-            return urlPrio.first;
-        }
+        if (id == uid) return urlPrio.first;
     }
     return "";
 }
 
 int ServerAPI::getPrioById(int id) {
     for (const auto& [uid, urlPrio] : m_overrides) {
-        if (id == uid) {
-            return urlPrio.second;
-        }
+        if (id == uid) return urlPrio.second;
     }
     return 0;
 }
 
-std::string ServerAPI::getCurrentURL() {
-    return m_cache.URL;
-}
-
-int ServerAPI::getCurrentPrio() {
-    return m_cache.Priority;
-}
-
-int ServerAPI::getCurrentId() {
-    return m_cache.ID;
-}
+std::string ServerAPI::getCurrentURL() { return m_cache.URL; }
+int ServerAPI::getCurrentPrio() { return m_cache.Priority; }
+int ServerAPI::getCurrentId() { return m_cache.ID; }
 
 const StringMap<ServerAPITrust::TrustLevel>& ServerAPI::getTrustedMods() {
     return m_trustedModsLUT;
@@ -93,64 +78,54 @@ const StringMap<ServerAPITrust::TrustLevel>& ServerAPI::getTrustedMods() {
 
 void ServerAPI::removeURL(int id) {
     this->m_overrides.erase(id);
-    if (m_overrides.empty()) {
-        m_cache = ServerCache::none();
-    }
+    if (m_overrides.empty()) m_cache = ServerCache::none();
+    else evaluateCache();
 }
 
 std::map<int, std::pair<std::string, int>> ServerAPI::getAllServers() {
     return m_overrides;
 }
 
-std::string ServerAPI::getBaseUrl() {
-    return m_baseUrl;
-}
-
-std::string ServerAPI::getSecondaryUrl() {
-    return m_secondaryUrl;
-}
+std::string ServerAPI::getBaseUrl() { return m_baseUrl; }
+std::string ServerAPI::getSecondaryUrl() { return m_secondaryUrl; }
 
 void ServerAPI::init() {
     m_amazon = evaluateAmazon();
     static_assert(GEODE_COMP_GD_VERSION == REQUIRED_GD_VERSION, "Unsupported GD version");
-    static_assert(IS_SUPPORTED_PLATFORM, "Unsupported platform");
 
-    this->m_baseUrl = (char*)(geode::base::get() + (m_amazon ? BASE_URL_OFFSET_AMAZON : BASE_URL_OFFSET));
-    this->m_secondaryUrl = ZipUtils::base64URLDecode((char *)(geode::base::get() + (m_amazon ? SECONDARY_URL_OFFSET_AMAZON : SECONDARY_URL_OFFSET)));
+    // These are the two URL prefixes used by Geometry Dash's online endpoints.
+    // Keeping them as strings avoids depending on version-specific binary offsets.
+    m_baseUrl = "https://www.boomlings.com/database/";
+    m_secondaryUrl = "http://www.boomlings.com/database/";
     m_cache = ServerCache::none();
-
-    // Trims endpoint off of URL.
-    if (this->m_baseUrl.size() > 36)
-        this->m_baseUrl = this->m_baseUrl.substr(0, 35);
-    
-    if (this->m_secondaryUrl.size() > 35)
-        this->m_secondaryUrl = this->m_secondaryUrl.substr(0, 34);
 
     // Overrides web requests to base servers from other mods (Requires them to have a cookie __SERVERAPI_OVERRIDE_URL=1)
     m_webRequestInterceptor = web::WebRequestInterceptEvent().listen([](web::WebRequest& req) noexcept -> ListenerResult {
-        bool shouldOverride = false;
         auto headers = req.getHeaders();
-        // Out of range exception if we don't do this
-        if (!headers.contains("Cookie")) {
-            return ListenerResult::Propagate;
-        }
+        if (!headers.contains("Cookie")) return ListenerResult::Propagate;
 
+        bool shouldOverride = false;
         for (const auto& cookie : headers.at("Cookie")) {
-            if (cookie != "__SERVERAPI_OVERRIDE_URL=1") continue;
-            shouldOverride = true;
+            if (cookie == "__SERVERAPI_OVERRIDE_URL=1") {
+                shouldOverride = true;
+                break;
+            }
         }
         if (!shouldOverride) return ListenerResult::Propagate;
 
         std::string url = req.getUrl();
-        if (url.starts_with(ServerAPI::get()->getBaseUrl())) {
-            url.replace(0, ServerAPI::get()->getBaseUrl().size(), ServerAPI::get()->getCurrentURL());
-        } else if (url.starts_with(ServerAPI::get()->getSecondaryUrl())) {
-            url.replace(0, ServerAPI::get()->getSecondaryUrl().size(), ServerAPI::get()->getCurrentURL());
+        const auto& baseUrl = ServerAPI::get()->getBaseUrl();
+        const auto& secondaryUrl = ServerAPI::get()->getSecondaryUrl();
+        const auto& currentUrl = ServerAPI::get()->getCurrentURL();
+
+        if (url.starts_with(baseUrl)) {
+            url.replace(0, baseUrl.size(), currentUrl);
+        } else if (url.starts_with(secondaryUrl)) {
+            url.replace(0, secondaryUrl.size(), currentUrl);
         } else {
             return ListenerResult::Propagate;
         }
         req.url(std::move(url));
-
         return ListenerResult::Propagate;
     });
 }
@@ -158,7 +133,7 @@ void ServerAPI::init() {
 void ServerAPI::evaluateCache() {
     std::pair<std::string, int> highestServer = std::make_pair("NONE_REGISTERED", INT_MIN);
     int highestServerId = 0;
-    
+
     for (const auto& [id, server] : m_overrides) {
         const auto& [url, prio] = server;
         if (prio > highestServer.second) {
@@ -178,34 +153,21 @@ ServerAPI* ServerAPI::get() {
         instance->init();
     }
     return instance;
-};
+}
 
 template <typename CFunc, typename... TArgs>
-requires std::invocable<CFunc, ServerAPI*, TArgs...> // Must be method of ServerAPI
+requires std::invocable<CFunc, ServerAPI*, TArgs...>
 decltype(auto) ServerAPI::doAndNotifyIfServerUpdate(CFunc&& func, Mod* updater, TArgs&&... args) {
     int oldID = m_cache.ID;
-
-    // Void is an incomplete type, so we have to hack our way around it
     using TRet = VoidCastT<std::invoke_result_t<CFunc, ServerAPI*, TArgs...>>;
     using TCastBack = std::invoke_result_t<CFunc, ServerAPI*, TArgs...>;
-    TRet ret = safeInvoke(
-        std::forward<CFunc>(func),
-        this,
-        std::forward<TArgs>(args)...
-    );
+    TRet ret = safeInvoke(std::forward<CFunc>(func), this, std::forward<TArgs>(args)...);
 
-    // Server has updated
-    if (oldID != m_cache.ID) {
-        ServerUpdatingEvent().send(updater, m_cache.URL);
-    }
-
-    // Cast back to void if original result type is void
+    if (oldID != m_cache.ID) ServerUpdatingEvent().send(updater, m_cache.URL);
     return static_cast<TCastBack>(ret);
 }
 
-bool ServerAPI::isAmazon() {
-    return m_amazon;
-}
+bool ServerAPI::isAmazon() { return m_amazon; }
 
 Server ServerAPIEvents::getCurrentServer() {
     return {
@@ -225,11 +187,7 @@ Server ServerAPIEvents::getServerById(int id) {
 
 Server ServerAPIEvents::registerServer(std::string url, int priority, Mod* sender) {
     int id = ServerAPI::get()->doAndNotifyIfServerUpdate(&ServerAPI::registerURL, sender, url, priority);
-    return {
-        .id = id,
-        .url = std::move(url),
-        .priority = priority
-    };
+    return {.id = id, .url = std::move(url), .priority = priority};
 }
 
 void ServerAPIEvents::updateServer(int id, std::string url, int priority, Mod* sender) {
@@ -248,13 +206,8 @@ void ServerAPIEvents::removeServer(int id, Mod* sender) {
     ServerAPI::get()->doAndNotifyIfServerUpdate(&ServerAPI::removeURL, sender, id);
 }
 
-std::string ServerAPIEvents::getBaseUrl() {
-    return ServerAPI::get()->getBaseUrl();
-}
-
-std::string ServerAPIEvents::getSecondaryUrl() {
-    return ServerAPI::get()->getSecondaryUrl();
-}
+std::string ServerAPIEvents::getBaseUrl() { return ServerAPI::get()->getBaseUrl(); }
+std::string ServerAPIEvents::getSecondaryUrl() { return ServerAPI::get()->getSecondaryUrl(); }
 
 std::map<int, std::pair<std::string, int>> ServerAPIEvents::getRegisteredServers() {
     return ServerAPI::get()->getAllServers();

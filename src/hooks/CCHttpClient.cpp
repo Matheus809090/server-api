@@ -4,7 +4,7 @@
 using namespace geode::prelude;
 
 class $modify(CCHttpClient) {
-	void send(CCHttpRequest* req)
+    void send(CCHttpRequest* req)
     {
         std::string url = req->getUrl();
         const auto& baseUrl = ServerAPI::get()->getBaseUrl();
@@ -23,9 +23,8 @@ class $modify(CCHttpClient) {
         if (url.starts_with(baseUrl)) {
             req->setUrl(url.replace(0, baseUrl.length(), newUrl).c_str());
         } else if (url.starts_with(secondaryUrl)) {
-            // robtop please
-            // just replace this one with https
-            req->setUrl(url.replace(0, 34, newUrl).c_str());
+            // The legacy endpoint uses HTTP; replace its complete prefix.
+            req->setUrl(url.replace(0, secondaryUrl.length(), newUrl).c_str());
         }
         CCHttpClient::send(req);
     }

@@ -1,14 +1,14 @@
 {
-  "geode": "4.9.0",
+  "geode": "6.1.0",
   "gd": {
-    "win": "1.920",
-    "android": "1.920",
-    "mac": "1.920",
-    "ios": "1.920"
+    "win": "2.2091",
+    "android": "2.2091",
+    "mac": "2.2091",
+    "ios": "2.2091"
   },
   "id": "km7dev.server_api",
   "name": "Server API",
-  "version": "v4.0.1",
+  "version": "4.1.0",
   "developers": ["km7dev", "Alphii"],
   "description": "An API for using other GD servers",
   "api": {
