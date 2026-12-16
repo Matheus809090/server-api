@@ -4,8 +4,14 @@
 
 struct GJMoreGamesLayer;
 
-// Kept only for the debug popup's platform label. Server URL routing no longer
-// reads Geometry Dash binary offsets.
+// Amazon detection is only meaningful for Android builds. Server URL routing
+// itself no longer depends on Geometry Dash binary offsets.
+#ifdef GEODE_IS_ANDROID
 inline bool evaluateAmazon() {
     return !((GJMoreGamesLayer *volatile)nullptr)->getMoreGamesList()->count();
 }
+#else
+inline bool evaluateAmazon() {
+    return false;
+}
+#endif
