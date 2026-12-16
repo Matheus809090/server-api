@@ -102,7 +102,8 @@ SERVER_API_EVENT_EXPORT_NORES(::std::string, getSecondaryUrl, (), ());
 
 /// @brief Gets a copy the entire registry of servers
 /// @return Map of int (ID) and pair of string (URL) and int (Priority)
-SERVER_API_EVENT_EXPORT_NORES(::std::map<int, ::std::pair<::std::string, int>>, getRegisteredServers, (), ());
+using RegisteredServersMap = ::std::map<int, ::std::pair<::std::string, int>>;
+SERVER_API_EVENT_EXPORT_NORES(RegisteredServersMap, getRegisteredServers, (), ());
 } // namespace ServerAPIEvents
 
 namespace ServerAPITrust {
