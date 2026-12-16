@@ -1,3 +1,8 @@
+# 4.1.0
+- Added Geometry Dash 2.2091 and Geode 6.1.0 support.
+- Removed version-specific binary offsets for the base server URL prefixes.
+- Replaced the legacy HTTP prefix using its actual prefix length.
+
 # 4.0.1
 - Updated GitHub link and removed old server and site links
 # 4.0.0
